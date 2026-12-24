@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberwild — The Shattered Vale</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #101820; }
+  body { font-family: Georgia, "Times New Roman", serif; color: #f3e9d2; }
+  #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel {
+    position: absolute; background: rgba(13, 20, 32, 0.88);
+    border: 1px solid rgba(232, 197, 130, 0.35); border-radius: 14px;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45); padding: 14px 18px;
+  }
+  #status-panel { left: 18px; top: 18px; width: 330px; }
+  #status-panel h1 { font-size: 19px; letter-spacing: 2px; color: #f6d98c; font-weight: 600; white-space: nowrap; }
+  #status-panel .subtitle { font-style: italic; color: #cdbf9f; font-size: 14px; margin: 2px 0 10px; }
+  .bar-row { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 2px; color: #d8cba6; margin-top: 7px; }
+  .bar { height: 11px; border-radius: 6px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 3px; }
+  .bar > div { height: 100%; border-radius: 6px; transition: width 0.18s ease; }
+  #hp-fill { background: linear-gradient(90deg, #c94f4f, #e89a5a); width: 100%; }
+  #st-fill { background: linear-gradient(90deg, #3f9e7a, #8fd0a8); width: 100%; }
+  #xp-fill { background: linear-gradient(90deg, #7a6fd0, #c9b8ff); width: 0%; }
+  #inventory-line { margin-top: 10px; font-size: 14px; color: #efe3c2; }
+  #clock-panel { top: 18px; left: 50%; transform: translateX(-50%); border-radius: 999px; padding: 9px 22px; font-size: 16px; white-space: nowrap; }
+  #quest-panel { right: 18px; top: 18px; width: 320px; }
+  #quest-panel .quest-kicker { font-size: 11px; letter-spacing: 3px; color: #e8c582; }
+  #quest-title { font-size: 20px; margin: 4px 0; color: #fff3d6; }
+  #quest-text { font-size: 15px; line-height: 1.45; color: #e6dbc0; }
+  #minimap-wrap { position: absolute; right: 18px; bottom: 18px; padding: 8px; }
+  #minimap { display: block; width: 232px; height: 174px; border-radius: 8px; }
+  #minimap-caption { text-align: center; letter-spacing: 4px; font-size: 11px; color: #d8cba6; padding-top: 6px; }
+  #prompt {
+    position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%);
+    background: rgba(13, 20, 32, 0.9); border: 1px solid rgba(232,197,130,0.55);
+    border-radius: 999px; padding: 8px 20px; font-size: 16px; display: none; white-space: nowrap;
+  }
+  #toast {
+    position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%);
+    background: rgba(13, 20, 32, 0.88); border-radius: 10px; padding: 10px 22px;
+    font-size: 17px; color: #ffe9b0; opacity: 0; transition: opacity 0.35s ease; white-space: nowrap;
+  }
+  #dialogue {
+    position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%);
+    width: min(680px, 90vw); display: none;
+  }
+  #dialogue-name { color: #f6d98c; letter-spacing: 2px; font-size: 14px; margin-bottom: 6px; }
+  #dialogue-text { font-size: 19px; line-height: 1.55; }
+  #dialogue-hint { margin-top: 8px; font-size: 13px; color: #b9ab87; }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: radial-gradient(ellipse at center, rgba(10,16,26,0.25), rgba(8,12,20,0.78));
+    padding: 24px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h2 { font-size: clamp(44px, 8vw, 96px); letter-spacing: 14px; color: #f6d98c; text-shadow: 0 4px 30px rgba(0,0,0,0.7); font-weight: 600; }
+  .overlay .tagline { letter-spacing: 9px; font-size: clamp(14px, 2vw, 22px); color: #e9dcba; margin: 8px 0 22px; }
+  .overlay p { max-width: 640px; font-size: 18px; line-height: 1.6; color: #f0e5c8; text-shadow: 0 2px 12px rgba(0,0,0,0.8); }
+  .big-button {
+    margin-top: 30px; font-family: inherit; font-size: 19px; letter-spacing: 3px;
+    background: linear-gradient(180deg, #ffd98a, #e8a94e); color: #3a2708;
+    border: none; border-radius: 999px; padding: 16px 52px; cursor: pointer;
+    box-shadow: 0 12px 34px rgba(0,0,0,0.5);
+  }
+  .big-button:hover { filter: brightness(1.07); }
+  .controls-grid { margin-top: 30px; display: grid; grid-template-columns: auto auto; gap: 7px 18px; font-size: 15px; text-align: left; color: #e9dcba; text-shadow: 0 2px 10px rgba(0,0,0,0.9); }
+  .controls-grid b { color: #fff3d6; font-weight: 600; text-align: right; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<section id="status-panel" class="panel">
+  <h1>WREN · EMBERKEEPER</h1>
+  <div class="subtitle" id="level-line">Level 1 — Vale Wanderer</div>
+  <div class="bar-row"><span>VITALITY</span><span id="hp-text">100 / 100</span></div>
+  <div class="bar"><div id="hp-fill"></div></div>
+  <div class="bar-row"><span>STAMINA</span><span>Shift to run</span></div>
+  <div class="bar"><div id="st-fill"></div></div>
+  <div class="bar-row"><span>EXPERIENCE</span><span id="xp-text">0 / 100 XP</span></div>
+  <div class="bar"><div id="xp-fill"></div></div>
+  <div id="inventory-line">🔥 Shards 0/8 · 🌿 Herbs 0 · 🪙 Coins 0</div>
+</section>
+
+<div id="clock-panel" class="panel">☀ Morning · 08:00 · Clear skies</div>
+
+<section id="quest-panel" class="panel">
+  <div class="quest-kicker">✦ MAIN QUEST</div>
+  <div id="quest-title">The Shattered Vale</div>
+  <div id="quest-text">Speak with Elder Maren in the village (follow the ✦ marker).</div>
+</section>
+
+<div id="minimap-wrap" class="panel">
+  <canvas id="minimap" width="464" height="348"></canvas>
+  <div id="minimap-caption">THE SHATTERED VALE</div>
+</div>
+
+<div id="prompt"></div>
+<div id="toast"></div>
+
+<section id="dialogue" class="panel">
+  <div id="dialogue-name">Elder Maren</div>
+  <div id="dialogue-text"></div>
+  <div id="dialogue-hint">Press E to continue</div>
+</section>
+
+<div id="start-screen" class="overlay">
+  <h2>EMBERWILD</h2>
+  <div class="tagline">THE SHATTERED VALE</div>
+  <p>The great Ember Beacon has shattered, scattering eight burning shards across
+     the vale. Shadow wisps now drift through the pines. Gather the shards,
+     drive back the dark, and relight the beacon before the vale forgets the sun.</p>
+  <button id="begin-button" class="big-button">▶&nbsp; BEGIN THE JOURNEY</button>
+  <div class="controls-grid">
+    <b>W A S D / Arrows</b><span>Move</span>
+    <b>Shift</b><span>Run (stamina)</span>
+    <b>E</b><span>Talk / interact / gather</span>
+    <b>Space / Click</b><span>Swing ember blade</span>
+    <b>F</b><span>Dodge dash</span>
+    <b>Esc / P</b><span>Pause</span>
+    <b>M</b><span>Mute sound</span>
+  </div>
+</div>
+
+<div id="end-screen" class="overlay hidden">
+  <h2 id="end-title">DAWN RETURNS</h2>
+  <div class="tagline" id="end-tagline">THE BEACON BURNS AGAIN</div>
+  <p id="end-text"></p>
+  <button id="again-button" class="big-button">▶&nbsp; PLAY AGAIN</button>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
